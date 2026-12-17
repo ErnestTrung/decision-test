@@ -1,0 +1,24 @@
+{
+ "task": {
+  "variant": "avg",
+  "offsets": {
+   "Code Implementation": -0.25,
+   "Generic Mention and Indeterminate Actions": 0.0,
+   "Bug Identification & Fixing": 2.75,
+   "Testing": -3.5,
+   "Code Enhancement": 0.0,
+   "Documentation": -2.25
+  },
+  "cv_kappa": 0.388
+ },
+ "contrib": {
+  "variant": "contrib_v3",
+  "offsets": {
+   "Implementation": 0.0,
+   "Knowledge and Concept Support": 0.0,
+   "Generic Mention and Indeterminate Actions": 0.0,
+   "Artifact Generation": 0.0
+  },
+  "cv_kappa": 0.706
+ }
+}

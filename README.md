@@ -17,7 +17,7 @@ No annotation rows were removed or relabeled during this adaptation.
 
 ## Automatic classification
 
-`classify.py` labels each comment with `nvidia/nemotron-3.5-decision-8b:free` on OpenRouter and measures agreement with the human `AI_task_type_selected` and `AI_contribution_type_selected` labels.
+`classify.py` labels each comment with `nvidia/nemotron-3.5-decision-8b:free` on OpenRouter and measures agreement with the human `AI_task_type_selected` and `AI_contribution_type_selected` labels. Set `MODEL` to use another Decisions API model; its output files get a `_<model>` suffix (`calibration_jev-1.16.json`, `predictions_test_jev-1.16.csv`).
 
 ### Running it
 
@@ -32,11 +32,12 @@ python3 classify.py selftest          # offline checks, sends no requests
 python3 classify.py dev               # run the 200 tuning rows, fit and save calibration.json
 python3 classify.py dev --limit 5     # smoke test on 5 rows; does not save calibration.json
 python3 classify.py test              # run the 300 held-out rows with the saved calibration.json
+MODEL=typesafe/jev-1.16 python3 classify.py dev   # same, with Jev 1.16
 ```
 
 Each command prints accuracy, Cohen's kappa, macro-F1 and a confusion matrix per label dimension. It also writes `predictions_dev.csv` or `predictions_test.csv`, with the human label, the predicted label and the model's probability for every class.
 
-Limits: the free model allows 1,000 requests a day, and the script sends at most about 20 requests a minute. A full `dev` run takes about 10 minutes and a full `test` run about 16. Responses are cached in `cache/`, keyed by the exact request, so a re-run with unchanged questions sends no requests.
+Limits: the free model allows 1,000 requests a day, and the script sends at most about 20 requests a minute. A full `dev` run takes about 10 minutes and a full `test` run about 16. Jev 1.16 is paid: about $0.00003 per comment, $0.016 for all 500. Responses are cached in `cache/`, keyed by the exact request, so a re-run with unchanged questions sends no requests.
 
 ### How it works
 
@@ -49,14 +50,27 @@ Limits: the free model allows 1,000 requests a day, and the script sends at most
 - **Split.** The 500 rows are split into 200 tuning rows and 300 held-out rows, stratified by task type and with a fixed seed. The prompts were tuned on the 200 rows only. The 300 rows were scored once, with the configuration frozen.
 - **Calibration.** On the tuning rows, the script fits a per-class offset added to the log-probabilities, chosen to maximize Cohen's kappa. It picks the setup with the best 5-fold cross-validated kappa among each single wording, the average of the wordings, and each of these with or without offsets. The choice is saved in `calibration.json` and applied unchanged by `test`.
 
-### Results (300 held-out rows, 2026-12-17)
+### Results (300 held-out rows)
 
-| Dimension | Kappa | Accuracy | Macro-F1 | Human A vs B kappa | Majority-class accuracy |
-|---|---|---|---|---|---|
-| Task type | 0.279 | 0.660 | 0.485 | 0.338 | 0.723 |
-| Contribution type | 0.545 | 0.820 | 0.645 | 0.131 | 0.787 |
+| Dimension | Model | Kappa | Accuracy | Macro-F1 | Human A vs B kappa | Majority-class accuracy |
+|---|---|---|---|---|---|---|
+| Task type | Nemotron 3.5 Decision 8B (2026-12-17) | 0.279 | 0.660 | 0.485 | 0.338 | 0.723 |
+| Task type | Jev 1.16 (2026-12-21) | 0.350 | 0.730 | 0.488 | 0.338 | 0.723 |
+| Contribution type | Nemotron 3.5 Decision 8B (2026-12-17) | 0.545 | 0.820 | 0.645 | 0.131 | 0.787 |
+| Contribution type | Jev 1.16 (2026-12-21) | 0.618 | 0.850 | 0.630 | 0.131 | 0.787 |
+
+Both models used the same questions, tuned on the 200 rows against Nemotron, with per-class offsets fit separately on the 200 rows for each model.
+
+Nemotron:
 
 - **Contribution type:** the model agrees with the selected labels more than annotators A and B agree with each other.
 - **Task type:** agreement is somewhat below the annotators' and accuracy is below always predicting Code Implementation. The per-class offsets overfit the 200 tuning rows. The Testing offset (−3.5) sent 8 of the 14 held-out Testing comments to Code Implementation.
 
-The held-out rows have now been used. Further tuning should use the tuning rows or cross-validation, and any new numbers should be reported as estimates.
+Jev 1.16:
+
+- Kappa is 0.07 higher than Nemotron's on both dimensions. A paired bootstrap over the 300 rows (2,000 resamples) gives 95% intervals of −0.026 to +0.160 (task) and −0.019 to +0.169 (contribution), so neither difference is significant on its own.
+- **Task type:** agreement is slightly above the annotators' and accuracy equals the majority baseline. 10 of 14 Testing comments are correct; 12 of 16 Bug Identification & Fixing comments go to Code Implementation.
+- **Contribution type:** the Generic Mention offset (+3.5) gets all 25 Generic Mention comments right and sends 22 Implementation comments to Generic Mention.
+- Kappa on the 300 rows is below the 5-fold CV estimate on the 200 rows (task 0.489, contribution 0.725), as with Nemotron.
+
+The held-out rows have now been used once per model. Further tuning should use the tuning rows or cross-validation, and any new numbers should be reported as estimates.

@@ -5,14 +5,17 @@ Usage:
   python3 classify.py selftest          # offline checks, no requests
   python3 classify.py dev [--limit N]   # tune: run dev split, fit calibration (skipped with --limit)
   python3 classify.py test              # run held-out split once with frozen calibration
+  MODEL=typesafe/jev-1.16 python3 classify.py dev   # other model; outputs get a _<model> suffix
 """
 import collections, csv, hashlib, json, math, os, random, sys, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSV = os.path.join(HERE, 'human_annotations_500_ai_task_and_contribution_types.csv')
 CACHE = os.path.join(HERE, 'cache')
-CALIB = os.path.join(HERE, 'calibration.json')
-MODEL = 'nvidia/nemotron-3.5-decision-8b:free'
+DEFAULT_MODEL = 'nvidia/nemotron-3.5-decision-8b:free'
+MODEL = os.environ.get('MODEL', DEFAULT_MODEL)
+TAG = '' if MODEL == DEFAULT_MODEL else '_' + MODEL.split('/')[-1].replace(':', '_')
+CALIB = os.path.join(HERE, f'calibration{TAG}.json')
 URL = 'https://openrouter.ai/api/v1/decisions'
 GOLD = {'task': 'AI_task_type_selected', 'contrib': 'AI_contribution_type_selected'}
 HUMAN = {d: (c.replace('selected', 'annotator_A'), c.replace('selected', 'annotator_B')) for d, c in GOLD.items()}
@@ -304,7 +307,7 @@ def run(which, limit=None):
                       f'{dim}_probs': json.dumps({k[:20]: round(v, 3) for k, v in (pr or {}).items()})})
     if which == 'dev' and limit is None:
         json.dump(calib, open(CALIB, 'w'), indent=1)
-    with open(os.path.join(HERE, f'predictions_{which}.csv'), 'w', newline='') as f:
+    with open(os.path.join(HERE, f'predictions_{which}{TAG}.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(out_rows[0]))
         w.writeheader()
         w.writerows(out_rows)
@@ -336,7 +339,7 @@ if __name__ == '__main__':
     elif cmd in ('dev', 'test'):
         lim = int(sys.argv[sys.argv.index('--limit') + 1]) if '--limit' in sys.argv else None
         if cmd == 'test' and not os.path.exists(CALIB):
-            sys.exit('run `dev` first to produce calibration.json')
+            sys.exit(f'run `dev` first to produce {os.path.basename(CALIB)}')
         run(cmd, lim)
     else:
         sys.exit(__doc__)
